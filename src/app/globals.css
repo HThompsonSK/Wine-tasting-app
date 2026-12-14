@@ -1,26 +1,277 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --pink: #ff7ac3;
+  --orange: #ff914d;
+  --lime: #c4ff5d;
+  --magenta: #b5006d;
+  --magenta-deep: #8f0056;
+  --white: #ffffff;
+  --ink: #b5006d;
+  --muted: rgba(181, 0, 109, 0.62);
+  --success: #2f8a4e;
+  --danger: #d62839;
+  --surface: #ffffff;
+  --line: rgba(181, 0, 109, 0.16);
+
+  /* Compat aliases used across existing screens */
+  --burgundy: #b5006d;
+  --burgundy-deep: #8f0056;
+  --gold: #c4ff5d;
+  --gold-soft: #d8ff8f;
+  --blush: #ffe3f3;
+  --cream: #ffffff;
+  --rose: #ff7ac3;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-pink: var(--pink);
+  --color-orange: var(--orange);
+  --color-lime: var(--lime);
+  --color-magenta: var(--magenta);
+  --color-magenta-deep: var(--magenta-deep);
+  --color-white: var(--white);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-burgundy: var(--burgundy);
+  --color-burgundy-deep: var(--burgundy-deep);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-blush: var(--blush);
+  --color-cream: var(--cream);
+  --color-rose: var(--rose);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  color: var(--magenta);
+  font-family: var(--font-body), system-ui, sans-serif;
+  background-color: #ff9ac8;
+  background-image: linear-gradient(
+    145deg,
+    #ffb3d9 0%,
+    var(--pink) 42%,
+    #ff9a6a 78%,
+    var(--orange) 100%
+  );
+  background-attachment: fixed;
+}
+
+/* Large checker used only as a brand accent — not full-page */
+.checker-accent {
+  background-color: var(--pink);
+  background-image: repeating-conic-gradient(
+    var(--pink) 0% 25%,
+    var(--orange) 0% 50%
+  );
+  background-size: 72px 72px;
+}
+
+.checker-strip {
+  height: 14px;
+  width: 100%;
+  background-color: var(--pink);
+  background-image: repeating-conic-gradient(
+    var(--pink) 0% 25%,
+    var(--orange) 0% 50%
+  );
+  background-size: 28px 28px;
+  border-bottom: 3px solid var(--magenta);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+.font-display {
+  font-family: var(--font-display), system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.surface {
+  background: var(--surface);
+  border: 4px solid var(--lime);
+  border-radius: 2rem;
+  box-shadow: 8px 8px 0 rgba(181, 0, 109, 0.12);
+}
+
+.wavy-panel {
+  background: var(--white);
+  border: 5px solid var(--lime);
+  border-radius: 2.5rem;
+  box-shadow: 10px 10px 0 rgba(181, 0, 109, 0.14);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  border: 3px solid transparent;
+  padding: 0.75rem 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, opacity 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--lime);
+  color: var(--magenta-deep);
+  border-color: var(--magenta);
+  box-shadow: 3px 3px 0 var(--magenta);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #d8ff8f;
+}
+
+.btn-secondary {
+  background: var(--white);
+  color: var(--magenta);
+  border-color: var(--magenta);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--blush);
+}
+
+.btn-dark {
+  background: var(--magenta);
+  color: var(--white);
+  border-color: var(--magenta-deep);
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.btn-ghost {
+  background: var(--white);
+  color: var(--magenta);
+  border-color: var(--line);
+}
+
+.field {
+  width: 100%;
+  border-radius: 1rem;
+  border: 3px solid rgba(181, 0, 109, 0.2);
+  background: #ffffff;
+  padding: 0.75rem 0.9rem;
+  color: var(--magenta);
+}
+
+.field:focus {
+  outline: 3px solid var(--lime);
+  outline-offset: 1px;
+  border-color: var(--magenta);
+}
+
+@keyframes pulse-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(196, 255, 93, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(196, 255, 93, 0);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes reveal-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-rise {
+  animation: rise-in 0.55s ease both;
+}
+
+.animate-reveal {
+  animation: reveal-scale 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.timer-pulse {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+@keyframes time-up-flash {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.time-up-flash {
+  animation: time-up-flash 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-up-flash,
+  .timer-pulse {
+    animation: none;
+  }
+}
+
+.host-shell {
+  min-height: 100vh;
+  color: var(--magenta);
+}
+
+.host-panel {
+  background: rgba(255, 255, 255, 0.92);
+  border: 3px solid var(--lime);
+  border-radius: 1.5rem;
+  box-shadow: 6px 6px 0 rgba(181, 0, 109, 0.1);
+}
+
+.chip {
+  border-radius: 999px;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
