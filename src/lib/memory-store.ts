@@ -3,14 +3,12 @@ import {
   DEFAULT_TEAM_NAMES,
   defaultTeamName,
   isLegacyTeamName,
-  TOTAL_ROUNDS,
 } from "./constants";
 import type {
   BottleRow,
-  EventPhase,
   EventRow,
   GuestRow,
-  PartySnapshot,
+  StoredSnapshot,
   TeamRow,
   VoteCategory,
   VoteRow,
@@ -61,6 +59,7 @@ export async function memoryEnsureEvent(): Promise<EventRow> {
     current_round: 0,
     timer_ends_at: null,
     timer_remaining_ms: null,
+    settings: {},
     created_at: now(),
   };
   store.event = event;
@@ -76,7 +75,7 @@ export async function memoryEnsureEvent(): Promise<EventRow> {
   return event;
 }
 
-export async function memoryGetSnapshot(): Promise<PartySnapshot> {
+export async function memoryGetSnapshot(): Promise<StoredSnapshot> {
   const event = await memoryEnsureEvent();
   const store = db();
 
@@ -110,11 +109,28 @@ export async function memoryUpdateEvent(
   patch: Partial<
     Pick<
       EventRow,
-      "phase" | "current_round" | "timer_ends_at" | "timer_remaining_ms" | "name"
+      | "phase"
+      | "current_round"
+      | "timer_ends_at"
+      | "timer_remaining_ms"
+      | "name"
+      | "settings"
     >
   >,
 ): Promise<EventRow> {
   const event = await memoryEnsureEvent();
+  const store = db();
+  store.event = { ...event, ...patch };
+  return store.event;
+}
+
+/** Update the event only when `check` passes against its current value. */
+export async function memoryUpdateEventIf(
+  check: (event: EventRow) => boolean,
+  patch: Partial<EventRow>,
+): Promise<EventRow> {
+  const event = await memoryEnsureEvent();
+  if (!check(event)) return event;
   const store = db();
   store.event = { ...event, ...patch };
   return store.event;
@@ -301,14 +317,4 @@ export async function memoryResetClaims(): Promise<void> {
     claimed_by: null,
     name: defaultTeamName(t.sort_order),
   }));
-}
-
-export async function memorySetPhase(phase: EventPhase): Promise<EventRow> {
-  return memoryUpdateEvent({
-    phase,
-    current_round:
-      phase === "play" ? 1 : phase === "ceremony" ? TOTAL_ROUNDS : 0,
-    timer_ends_at: null,
-    timer_remaining_ms: null,
-  });
 }

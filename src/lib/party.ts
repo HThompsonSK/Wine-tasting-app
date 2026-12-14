@@ -3,23 +3,87 @@ import {
   DEFAULT_TEAM_NAMES,
   defaultTeamName,
   isLegacyTeamName,
-  TOTAL_ROUNDS,
 } from "./constants";
+import {
+  autoAdvancePatch,
+  buildRounds,
+  readRoundSettings,
+  type RoundSettings,
+} from "./game/rounds";
 import * as memory from "./memory-store";
-import { createAdminClient, useMemoryStore } from "./supabase";
+import { createAdminClient, isMemoryStore } from "./supabase";
 import type {
   BottleRow,
   EventPhase,
   EventRow,
   GuestRow,
   PartySnapshot,
+  StoredSnapshot,
   TeamRow,
   VoteCategory,
   VoteRow,
 } from "./types";
 
 export async function getSnapshot(): Promise<PartySnapshot> {
-  if (useMemoryStore()) return memory.memoryGetSnapshot();
+  const stored = await loadStoredSnapshot();
+  const roundSettings = readRoundSettings(stored.event.settings);
+  const rounds = buildRounds(roundSettings);
+  const nowMs = Date.now();
+
+  let event = stored.event;
+  const advance = autoAdvancePatch(event, roundSettings, rounds, nowMs);
+  if (advance) event = await advanceRoundIfUnchanged(event, advance);
+
+  return {
+    ...stored,
+    event,
+    round_settings: roundSettings,
+    rounds,
+    server_now: new Date(nowMs).toISOString(),
+  };
+}
+
+/**
+ * Apply an auto-advance only if nobody else already did. Every polling phone
+ * calls getSnapshot, so two requests can spot the same expired round at once;
+ * matching on the old round + end time makes the second one a no-op.
+ */
+async function advanceRoundIfUnchanged(
+  event: EventRow,
+  patch: Pick<EventRow, "current_round" | "timer_ends_at" | "timer_remaining_ms">,
+): Promise<EventRow> {
+  if (isMemoryStore()) {
+    return memory.memoryUpdateEventIf(
+      (e) =>
+        e.current_round === event.current_round &&
+        e.timer_ends_at === event.timer_ends_at,
+      patch,
+    );
+  }
+
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("events")
+    .update(patch)
+    .eq("id", event.id)
+    .eq("current_round", event.current_round)
+    .eq("timer_ends_at", event.timer_ends_at)
+    .select("*")
+    .maybeSingle();
+  if (error) throw error;
+  if (data) return data as EventRow;
+
+  const { data: latest, error: readError } = await supabase
+    .from("events")
+    .select("*")
+    .eq("id", event.id)
+    .single();
+  if (readError) throw readError;
+  return latest as EventRow;
+}
+
+async function loadStoredSnapshot(): Promise<StoredSnapshot> {
+  if (isMemoryStore()) return memory.memoryGetSnapshot();
 
   const supabase = createAdminClient();
   const event = await ensureSupabaseEvent(supabase);
@@ -124,11 +188,16 @@ export async function updateEvent(
   patch: Partial<
     Pick<
       EventRow,
-      "phase" | "current_round" | "timer_ends_at" | "timer_remaining_ms" | "name"
+      | "phase"
+      | "current_round"
+      | "timer_ends_at"
+      | "timer_remaining_ms"
+      | "name"
+      | "settings"
     >
   >,
 ): Promise<EventRow> {
-  if (useMemoryStore()) return memory.memoryUpdateEvent(patch);
+  if (isMemoryStore()) return memory.memoryUpdateEvent(patch);
 
   const supabase = createAdminClient();
   const event = await ensureSupabaseEvent(supabase);
@@ -142,13 +211,29 @@ export async function updateEvent(
   return data as EventRow;
 }
 
-export async function setPhase(phase: EventPhase): Promise<EventRow> {
-  if (useMemoryStore()) return memory.memorySetPhase(phase);
+export async function getEvent(): Promise<EventRow> {
+  if (isMemoryStore()) return memory.memoryEnsureEvent();
+  return ensureSupabaseEvent(createAdminClient());
+}
 
+/** Rounds for the current event, built from its saved settings. */
+export async function getRounds() {
+  const event = await getEvent();
+  return buildRounds(readRoundSettings(event.settings));
+}
+
+export async function saveRoundSettings(
+  settings: RoundSettings,
+): Promise<EventRow> {
+  return updateEvent({ settings });
+}
+
+export async function setPhase(phase: EventPhase): Promise<EventRow> {
+  const totalRounds = (await getRounds()).length;
   return updateEvent({
     phase,
     current_round:
-      phase === "play" ? 1 : phase === "ceremony" ? TOTAL_ROUNDS : 0,
+      phase === "play" ? 1 : phase === "ceremony" ? totalRounds : 0,
     timer_ends_at: null,
     timer_remaining_ms: null,
   });
@@ -159,7 +244,7 @@ export async function addGuest(
   teamId: string | null,
   notes?: string,
 ): Promise<GuestRow> {
-  if (useMemoryStore()) return memory.memoryAddGuest(name, teamId, notes);
+  if (isMemoryStore()) return memory.memoryAddGuest(name, teamId, notes);
 
   const supabase = createAdminClient();
   const event = await ensureSupabaseEvent(supabase);
@@ -181,7 +266,7 @@ export async function updateGuest(
   id: string,
   patch: Partial<Pick<GuestRow, "name" | "team_id" | "notes">>,
 ): Promise<GuestRow> {
-  if (useMemoryStore()) return memory.memoryUpdateGuest(id, patch);
+  if (isMemoryStore()) return memory.memoryUpdateGuest(id, patch);
 
   const supabase = createAdminClient();
   const clean: Record<string, unknown> = {};
@@ -199,7 +284,7 @@ export async function updateGuest(
 }
 
 export async function deleteGuest(id: string): Promise<void> {
-  if (useMemoryStore()) return memory.memoryDeleteGuest(id);
+  if (isMemoryStore()) return memory.memoryDeleteGuest(id);
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("guests").delete().eq("id", id);
@@ -210,7 +295,7 @@ export async function updateTeam(
   id: string,
   patch: Partial<Pick<TeamRow, "name" | "claimed_by">>,
 ): Promise<TeamRow> {
-  if (useMemoryStore()) return memory.memoryUpdateTeam(id, patch);
+  if (isMemoryStore()) return memory.memoryUpdateTeam(id, patch);
 
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -227,7 +312,7 @@ export async function claimTeam(
   token: string,
   claimedBy: string,
 ): Promise<TeamRow> {
-  if (useMemoryStore()) return memory.memoryClaimTeam(token, claimedBy);
+  if (isMemoryStore()) return memory.memoryClaimTeam(token, claimedBy);
 
   const supabase = createAdminClient();
   const { data: team, error: findError } = await supabase
@@ -253,7 +338,7 @@ export async function renameTeamByToken(
   token: string,
   teamName: string,
 ): Promise<TeamRow> {
-  if (useMemoryStore()) {
+  if (isMemoryStore()) {
     return memory.memoryRenameTeamByToken(token, teamName);
   }
 
@@ -291,7 +376,7 @@ export async function renameTeamByToken(
 }
 
 export async function resetTeamClaims(): Promise<void> {
-  if (useMemoryStore()) return memory.memoryResetClaims();
+  if (isMemoryStore()) return memory.memoryResetClaims();
 
   const supabase = createAdminClient();
   const event = await ensureSupabaseEvent(supabase);
@@ -317,7 +402,7 @@ export async function checkInBottle(
   guestId: string,
   pricePence: number,
 ): Promise<BottleRow> {
-  if (useMemoryStore()) return memory.memoryCheckInBottle(guestId, pricePence);
+  if (isMemoryStore()) return memory.memoryCheckInBottle(guestId, pricePence);
 
   const supabase = createAdminClient();
   const event = await ensureSupabaseEvent(supabase);
@@ -361,7 +446,7 @@ export async function updateBottle(
   id: string,
   patch: Partial<Pick<BottleRow, "price_pence" | "number">>,
 ): Promise<BottleRow> {
-  if (useMemoryStore()) return memory.memoryUpdateBottle(id, patch);
+  if (isMemoryStore()) return memory.memoryUpdateBottle(id, patch);
 
   const supabase = createAdminClient();
   const { data, error } = await supabase
@@ -375,7 +460,7 @@ export async function updateBottle(
 }
 
 export async function deleteBottle(id: string): Promise<void> {
-  if (useMemoryStore()) return memory.memoryDeleteBottle(id);
+  if (isMemoryStore()) return memory.memoryDeleteBottle(id);
 
   const supabase = createAdminClient();
   const { error } = await supabase.from("bottles").delete().eq("id", id);
@@ -388,7 +473,7 @@ export async function setVote(
   category: VoteCategory,
   enabled: boolean,
 ): Promise<void> {
-  if (useMemoryStore()) {
+  if (isMemoryStore()) {
     return memory.memorySetVote(teamId, bottleId, category, enabled);
   }
 

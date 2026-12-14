@@ -21,7 +21,7 @@ With no Supabase env vars (or `USE_MEMORY_STORE=1`), data lives in the Node proc
 ## Party night checklist (8 Aug)
 
 1. Deploy to Vercel and set env vars (below)
-2. Run the SQL in [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql) in your Supabase project
+2. Run the SQL in [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), then [`002_round_settings.sql`](supabase/migrations/002_round_settings.sql), in your Supabase project
 3. Set `USE_MEMORY_STORE=0` (or omit it) and fill Supabase keys
 4. Log into `/host`, add guests, assign teams
 5. Print or display the five Team QR codes
@@ -47,6 +47,17 @@ Copy `.env.example` to `.env.local`:
 2. Import in Vercel → Framework: Next.js
 3. Add the env vars above
 4. Deploy, then open `https://your-app.vercel.app/host`
+
+## Tests
+
+```bash
+npm test          # unit tests (round + timer rules)
+npm run typecheck
+```
+
+## Rounds & timer
+
+Set on the host dashboard (**Rounds & timer**) before play starts: number of tasting rounds, minutes per round, an optional cocktail round (length + position), and what happens at zero (wait for the host, or auto-start the next round after a 10-second "Time's up" screen). Tap **Start** on the host screen, or the chime button on a team phone, so the browser allows the time's-up sound.
 
 ## Game flow
 

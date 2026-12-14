@@ -1,3 +1,5 @@
+import type { RoundDef, RoundSettings } from "./game/rounds";
+
 export type EventPhase =
   | "setup"
   | "checkin"
@@ -22,6 +24,8 @@ export interface EventRow {
   current_round: number;
   timer_ends_at: string | null;
   timer_remaining_ms: number | null;
+  /** Raw stored round settings; read through readRoundSettings(). */
+  settings?: Partial<RoundSettings> | null;
   created_at: string;
 }
 
@@ -71,4 +75,16 @@ export interface PartySnapshot {
   guests: GuestRow[];
   bottles: BottleWithGuest[];
   votes: VoteRow[];
+  /** Validated round settings for this event (defaults filled in). */
+  round_settings: RoundSettings;
+  /** Rounds built from round_settings. */
+  rounds: RoundDef[];
+  /** Server clock when the snapshot was made, so phones can correct their own clocks. */
+  server_now: string;
 }
+
+/** Snapshot as loaded from storage, before round rules are applied. */
+export type StoredSnapshot = Omit<
+  PartySnapshot,
+  "round_settings" | "rounds" | "server_now"
+>;

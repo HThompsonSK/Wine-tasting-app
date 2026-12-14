@@ -1,36 +1,7 @@
 import type { EventPhase, VoteCategory } from "./types";
 
-export type RoundKind = "tasting" | "cocktail";
-
-export interface RoundDef {
-  id: number;
-  label: string;
-  durationMs: number;
-  kind: RoundKind;
-}
-
-/** Rounds 1–3 tasting, cocktail break, then tasting rounds 4–5. */
-export const ROUNDS: RoundDef[] = [
-  { id: 1, label: "Round 1", durationMs: 10 * 60 * 1000, kind: "tasting" },
-  { id: 2, label: "Round 2", durationMs: 10 * 60 * 1000, kind: "tasting" },
-  { id: 3, label: "Round 3", durationMs: 10 * 60 * 1000, kind: "tasting" },
-  {
-    id: 4,
-    label: "Cocktail Round",
-    durationMs: 15 * 60 * 1000,
-    kind: "cocktail",
-  },
-  { id: 5, label: "Round 4", durationMs: 10 * 60 * 1000, kind: "tasting" },
-  { id: 6, label: "Round 5", durationMs: 10 * 60 * 1000, kind: "tasting" },
-];
-
-export const TOTAL_ROUNDS = ROUNDS.length;
 export const MAX_BOTTLE_PRICE_POUNDS = 15;
 export const BOTTLE_NUMBER_MAX = 100;
-
-export function getRound(round: number): RoundDef {
-  return ROUNDS.find((r) => r.id === round) ?? ROUNDS[0];
-}
 
 export function formatTimerLabel(durationMs: number): string {
   const totalSeconds = Math.round(durationMs / 1000);

@@ -7,6 +7,8 @@ export function usePartySnapshot(pollMs = 1500) {
   const [snapshot, setSnapshot] = useState<PartySnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Server clock minus this device's clock, so every phone counts down together.
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const mounted = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -18,6 +20,9 @@ export function usePartySnapshot(pollMs = 1500) {
       }
       const data = (await res.json()) as PartySnapshot;
       if (mounted.current) {
+        if (data.server_now) {
+          setClockOffsetMs(new Date(data.server_now).getTime() - Date.now());
+        }
         setSnapshot(data);
         setError(null);
       }
@@ -40,5 +45,5 @@ export function usePartySnapshot(pollMs = 1500) {
     };
   }, [refresh, pollMs]);
 
-  return { snapshot, error, loading, refresh };
+  return { snapshot, error, loading, refresh, clockOffsetMs };
 }

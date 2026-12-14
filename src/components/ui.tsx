@@ -1,30 +1,71 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { playChime, vibrateTimeUp } from "@/lib/alerts";
+import { roundStatus, type RoundStatus } from "@/lib/game/rounds";
 
-function useCountdown(
+
+export interface RoundClock {
+  /** Milliseconds left, or null when no timer has been started. */
+  ms: number | null;
+  status: RoundStatus;
+}
+
+/**
+ * Live countdown for the current round. `clockOffsetMs` is server time minus
+ * device time (from usePartySnapshot), so phones with a wrong clock still agree.
+ */
+export function useRoundClock(
   endsAt: string | null | undefined,
   remainingMs: number | null | undefined,
-) {
-  const [ms, setMs] = useState<number | null>(null);
+  clockOffsetMs = 0,
+): RoundClock {
+  const [clock, setClock] = useState<RoundClock>({ ms: null, status: "ready" });
 
   useEffect(() => {
     const tick = () => {
-      if (endsAt) {
-        setMs(Math.max(0, new Date(endsAt).getTime() - Date.now()));
-      } else if (remainingMs != null) {
-        setMs(remainingMs);
-      } else {
-        setMs(null);
-      }
+      const now = Date.now() + clockOffsetMs;
+      const status = roundStatus(
+        { timer_ends_at: endsAt ?? null, timer_remaining_ms: remainingMs ?? null },
+        now,
+      );
+      let ms: number | null = null;
+      if (endsAt) ms = Math.max(0, new Date(endsAt).getTime() - now);
+      else if (remainingMs != null) ms = remainingMs;
+      setClock((prev) =>
+        prev.ms === ms && prev.status === status ? prev : { ms, status },
+      );
     };
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [endsAt, remainingMs]);
+  }, [endsAt, remainingMs, clockOffsetMs]);
 
-  return ms;
+  return clock;
+}
+
+/**
+ * Chime + vibrate once when a round this device watched running hits zero.
+ * Opening a page after time is already up stays silent.
+ */
+export function useTimeUpAlert(
+  status: RoundStatus,
+  timerKey: string | null | undefined,
+  enabled = true,
+) {
+  const last = useRef<{ key: string | null | undefined; status: RoundStatus } | null>(
+    null,
+  );
+  useEffect(() => {
+    const prev = last.current;
+    last.current = { key: timerKey, status };
+    if (!enabled || !prev) return;
+    if (prev.key === timerKey && prev.status === "running" && status === "time_up") {
+      playChime();
+      vibrateTimeUp();
+    }
+  }, [status, timerKey, enabled]);
 }
 
 export function formatTimer(
@@ -39,25 +80,28 @@ export function formatTimer(
 }
 
 export function RoundTimer({
-  endsAt,
-  remainingMs,
+  clock,
   fallbackMs,
   large = false,
 }: {
-  endsAt?: string | null;
-  remainingMs?: number | null;
+  clock: RoundClock;
   fallbackMs?: number;
   large?: boolean;
 }) {
-  const ms = useCountdown(endsAt, remainingMs);
-  const active = Boolean(endsAt);
-  const label = formatTimer(ms, fallbackMs);
+  const timeUp = clock.status === "time_up";
+  const label = timeUp ? "Time’s up!" : formatTimer(clock.ms, fallbackMs);
 
   return (
     <div
-      className={`timer-pulse inline-flex items-center justify-center rounded-full border-[3px] border-magenta bg-lime px-5 py-2 text-magenta ${
-        large ? "min-w-[9rem] font-display text-4xl" : "font-display text-2xl"
-      } ${active ? "" : "opacity-80"}`}
+      role="timer"
+      aria-live={timeUp ? "assertive" : "off"}
+      className={`inline-flex items-center justify-center rounded-full border-[3px] px-5 py-2 ${
+        timeUp
+          ? "time-up-flash border-danger bg-danger text-white"
+          : "timer-pulse border-magenta bg-lime text-magenta"
+      } ${large ? "min-w-[9rem] font-display text-4xl" : "font-display text-2xl"} ${
+        clock.status === "running" || timeUp ? "" : "opacity-80"
+      }`}
     >
       {label}
     </div>

@@ -8,7 +8,7 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
-export function useMemoryStore(): boolean {
+export function isMemoryStore(): boolean {
   if (process.env.USE_MEMORY_STORE === "1") return true;
   if (process.env.USE_MEMORY_STORE === "0") return false;
   return !isSupabaseConfigured();

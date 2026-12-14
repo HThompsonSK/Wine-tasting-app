@@ -7,8 +7,12 @@ import {
   ErrorBanner,
   LoadingScreen,
   RoundTimer,
+  useRoundClock,
+  useTimeUpAlert,
 } from "@/components/ui";
-import { AWARD_DEFS, defaultTeamName, getRound } from "@/lib/constants";
+import { unlockAudio } from "@/lib/alerts";
+import { AWARD_DEFS, defaultTeamName } from "@/lib/constants";
+import { formatDuration, getRound } from "@/lib/game/rounds";
 import {
   teamHasScoredBottle,
   votesForBottleByTeam,
@@ -19,7 +23,19 @@ import { usePartySnapshot } from "@/lib/use-party";
 export default function TeamPage() {
   const params = useParams<{ token: string }>();
   const token = params.token;
-  const { snapshot, error, loading, refresh } = usePartySnapshot(1200);
+  const { snapshot, error, loading, refresh, clockOffsetMs } =
+    usePartySnapshot(1200);
+  const [alertsOn, setAlertsOn] = useState(false);
+  const clock = useRoundClock(
+    snapshot?.event.timer_ends_at,
+    snapshot?.event.timer_remaining_ms,
+    clockOffsetMs,
+  );
+  useTimeUpAlert(
+    clock.status,
+    snapshot?.event.timer_ends_at,
+    snapshot?.event.phase === "play",
+  );
   const [leadName, setLeadName] = useState("");
   const [teamNameDraft, setTeamNameDraft] = useState("");
   const [claimError, setClaimError] = useState<string | null>(null);
@@ -182,7 +198,10 @@ export default function TeamPage() {
   }
 
   const round = snapshot.event.current_round || 1;
-  const roundDef = getRound(round);
+  const roundDef = getRound(snapshot.rounds, round);
+  const hasNextRound = snapshot.rounds.some((r) => r.id === round + 1);
+  const autoAdvance =
+    snapshot.round_settings.onTimeUp === "auto_advance" && hasNextRound;
   const phase = snapshot.event.phase;
   const canVote = phase === "play" || phase === "ceremony";
   const selectedVotes = selectedBottle
@@ -254,10 +273,7 @@ export default function TeamPage() {
           )}
         </div>
         {phase === "play" && !editingName ? (
-          <RoundTimer
-            endsAt={snapshot.event.timer_ends_at}
-            remainingMs={snapshot.event.timer_remaining_ms}
-          />
+          <RoundTimer clock={clock} fallbackMs={roundDef.durationMs} />
         ) : null}
       </header>
 
@@ -267,11 +283,28 @@ export default function TeamPage() {
         </div>
       ) : null}
 
-      {phase === "play" ? (
+      {phase === "play" && clock.status === "time_up" ? (
+        <div
+          role="alert"
+          className="mb-5 rounded-2xl border-[3px] border-danger bg-white px-4 py-4 text-center"
+        >
+          <p className="time-up-flash font-display text-3xl text-danger">
+            Time&apos;s up!
+          </p>
+          <p className="mt-1 text-sm text-magenta">
+            {roundDef.label} is over.{" "}
+            {autoAdvance
+              ? "The next round starts in a few seconds."
+              : hasNextRound
+                ? "Wait for the host to start the next round."
+                : "That was the last round. Awards are coming up!"}
+          </p>
+        </div>
+      ) : phase === "play" ? (
         <div className="mb-5 rounded-2xl border border-lime bg-white/95 px-4 py-3">
           <p className="text-sm text-magenta">
             {roundDef.kind === "cocktail"
-              ? `${roundDef.label} · 15-minute break — keep scoring if you like`
+              ? `${roundDef.label} · ${formatDuration(roundDef.durationMs)} break. Keep scoring if you like`
               : `${roundDef.label} · keep tasting and scoring`}
           </p>
         </div>
@@ -284,6 +317,16 @@ export default function TeamPage() {
               : "Scoring unlocks when play begins."}
         </div>
       )}
+
+      {phase === "play" && !alertsOn ? (
+        <button
+          type="button"
+          className="mb-5 w-full rounded-2xl border border-magenta/20 bg-white/90 px-4 py-3 text-sm font-medium text-magenta"
+          onClick={() => setAlertsOn(unlockAudio())}
+        >
+          🔔 Tap to get a chime when time&apos;s up
+        </button>
+      ) : null}
 
       {!canVote || phase === "ceremony" ? null : (
         <>

@@ -209,12 +209,12 @@ A game is about 5–30 phones. Even 100 games running at once is small for Verce
 
 | # | What happened | Screen / step | Phones/browsers | Severity |
 |---|---|---|---|---|
-| 1 | Timer ran down but nothing happened; the round kept going | Play (host + team phones) | All | **High** |
+| 1 | Timer ran down but nothing happened; the round kept going | Play (host + team phones) | All | **High**. Fixed on branch `rounds-and-timer` |
 | 2 | | | | |
 
 For each bug, write a failing test first, then fix it, in Phase 0, before the big refactor.
 
-### Bug 1: Timer "never went off"
+### Bug 1: Timer "never went off" (fixed)
 
 **Root cause:** the app has no concept of a round *ending*. The timer is display-only:
 - `RoundTimer` / `useCountdown` (`src/components/ui.tsx`) counts down to `0:00` and stops there. No sound, vibration, banner or callback.
@@ -235,7 +235,7 @@ For each bug, write a failing test first, then fix it, in Phase 0, before the bi
 
 ---
 
-## 9. Feature: host-configurable rounds and cocktail break
+## 9. Feature: host-configurable rounds and cocktail break (built)
 
 **Today:** the 6 rounds are hard-coded in `ROUNDS` (`src/lib/constants.ts`): five 10-minute tastings and a 15-minute cocktail round after Round 3. They're used in the host play page, the team page, `/api/host/event` and `setPhase` (`TOTAL_ROUNDS`).
 

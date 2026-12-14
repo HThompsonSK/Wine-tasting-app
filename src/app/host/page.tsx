@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RoundSettingsCard } from "@/components/round-settings-card";
 import { ErrorBanner, HostNav, LoadingScreen } from "@/components/ui";
 import { PHASE_LABELS, PHASE_ORDER } from "@/lib/constants";
 import { usePartySnapshot } from "@/lib/use-party";
@@ -102,6 +103,13 @@ export default function HostDashboardPage() {
             </Link>
           </div>
         </section>
+
+        <RoundSettingsCard
+          key={JSON.stringify(snapshot.round_settings)}
+          settings={snapshot.round_settings}
+          locked={event.phase === "play" || event.phase === "ceremony"}
+          onSaved={refresh}
+        />
 
         <section className="grid gap-4 md:grid-cols-2">
           <QuickLink

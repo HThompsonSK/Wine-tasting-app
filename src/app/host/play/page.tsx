@@ -1,12 +1,24 @@
 "use client";
 
-import { HostNav, LoadingScreen, ErrorBanner, RoundTimer } from "@/components/ui";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
-  formatTimerLabel,
+  ErrorBanner,
+  HostNav,
+  LoadingScreen,
+  RoundTimer,
+  useRoundClock,
+  useTimeUpAlert,
+} from "@/components/ui";
+import { isAudioUnlocked, unlockAudio } from "@/lib/alerts";
+import { formatTimerLabel } from "@/lib/constants";
+import {
+  AUTO_ADVANCE_GRACE_MS,
+  formatDuration,
   getRound,
-  ROUNDS,
-  TOTAL_ROUNDS,
-} from "@/lib/constants";
+  totalDurationMs,
+  type RoundDef,
+} from "@/lib/game/rounds";
 import { usePartySnapshot } from "@/lib/use-party";
 
 async function postEvent(body: Record<string, unknown>) {
@@ -21,11 +33,36 @@ async function postEvent(body: Record<string, unknown>) {
   }
 }
 
+function describeRounds(rounds: RoundDef[]): string {
+  const tasting = rounds.filter((r) => r.kind === "tasting");
+  const cocktail = rounds.find((r) => r.kind === "cocktail");
+  const tastingLen = tasting[0] ? formatDuration(tasting[0].durationMs) : "";
+  let text = `${tasting.length} tasting round${tasting.length === 1 ? "" : "s"} of ${tastingLen}`;
+  if (cocktail) {
+    const before = rounds[cocktail.id - 2];
+    text += ` with a ${formatDuration(cocktail.durationMs)} cocktail round after ${before?.label ?? "the first round"}`;
+  }
+  return `${text}. Total ${formatDuration(totalDurationMs(rounds))}.`;
+}
+
 export default function HostPlayPage() {
-  const { snapshot, error, loading, refresh } = usePartySnapshot(1000);
+  const router = useRouter();
+  const { snapshot, error, loading, refresh, clockOffsetMs } =
+    usePartySnapshot(1000);
+  const [soundOn, setSoundOn] = useState(false);
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const event = snapshot?.event;
+  const clock = useRoundClock(
+    event?.timer_ends_at,
+    event?.timer_remaining_ms,
+    clockOffsetMs,
+  );
+  useTimeUpAlert(clock.status, event?.timer_ends_at, event?.phase === "play");
 
   if (loading && !snapshot) return <LoadingScreen />;
-  if (!snapshot) {
+  if (!snapshot || !event) {
     return (
       <div className="p-6">
         <ErrorBanner message={error || "Unable to load"} />
@@ -33,10 +70,38 @@ export default function HostPlayPage() {
     );
   }
 
-  const { event, teams } = snapshot;
+  const { teams, rounds, round_settings: settings } = snapshot;
   const round = event.current_round || 1;
-  const roundDef = getRound(round);
+  const roundDef = getRound(rounds, round);
+  const nextRound = rounds.find((r) => r.id === round + 1) ?? null;
   const timerLabel = formatTimerLabel(roundDef.durationMs);
+  const timeUp = clock.status === "time_up" && event.phase === "play";
+  const showTimeUp = timeUp && dismissedFor !== event.timer_ends_at;
+  const autoAdvance = settings.onTimeUp === "auto_advance" && nextRound;
+
+  const run = async (fn: () => Promise<void>) => {
+    setActionError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Something went wrong");
+    }
+    refresh();
+  };
+
+  const enableSound = () => {
+    setSoundOn(unlockAudio() && isAudioUnlocked());
+  };
+
+  const startRound = (id: number) =>
+    run(async () => {
+      enableSound();
+      if (event.phase !== "play") {
+        await postEvent({ action: "set_phase", phase: "play" });
+      }
+      await postEvent({ action: "set_round", round: id });
+      await postEvent({ action: "start_timer" });
+    });
 
   return (
     <div className="min-h-screen host-shell">
@@ -45,21 +110,30 @@ export default function HostPlayPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-4xl">Play · {roundDef.label}</h2>
-            <p className="mt-2 text-magenta/70">
-              Five tasting rounds with a 15-minute cocktail break after Round 3.
-              Team names update live as leads claim their QR.
+            <p className="mt-2 text-magenta/70">{describeRounds(rounds)}</p>
+            <p className="mt-1 text-sm text-magenta/60">
+              At zero:{" "}
+              {settings.onTimeUp === "auto_advance"
+                ? "the next round starts automatically."
+                : "the timer stops and waits for you."}
             </p>
           </div>
-          <RoundTimer
-            large
-            endsAt={event.timer_ends_at}
-            remainingMs={event.timer_remaining_ms}
-            fallbackMs={roundDef.durationMs}
-          />
+          <div className="flex flex-col items-end gap-2">
+            <RoundTimer large clock={clock} fallbackMs={roundDef.durationMs} />
+            <button
+              type="button"
+              className="text-sm text-magenta underline underline-offset-2"
+              onClick={enableSound}
+            >
+              {soundOn ? "🔔 Chime on" : "🔕 Tap to turn on the chime"}
+            </button>
+          </div>
         </div>
 
+        {actionError ? <ErrorBanner message={actionError} /> : null}
+
         <div className="flex flex-wrap gap-2">
-          {ROUNDS.map((r) => (
+          {rounds.map((r) => (
             <button
               key={r.id}
               type="button"
@@ -70,13 +144,11 @@ export default function HostPlayPage() {
                     ? "border-[3px] border-magenta bg-pink/50 font-semibold text-magenta"
                     : "bg-white text-magenta"
               }`}
-              onClick={async () => {
-                await postEvent({ action: "set_round", round: r.id });
-                refresh();
-              }}
+              onClick={() =>
+                run(() => postEvent({ action: "set_round", round: r.id }))
+              }
             >
-              {r.label}
-              {r.kind === "cocktail" ? " · 15 min" : ""}
+              {r.label} · {formatDuration(r.durationMs)}
             </button>
           ))}
         </div>
@@ -85,65 +157,68 @@ export default function HostPlayPage() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={async () => {
-              if (event.phase !== "play") {
-                await postEvent({ action: "set_phase", phase: "play" });
-              }
-              const remaining = event.timer_remaining_ms;
-              if (remaining && remaining > 0 && !event.timer_ends_at) {
-                await postEvent({
-                  action: "resume_timer",
-                  remainingMs: remaining,
-                });
-              } else {
-                await postEvent({
-                  action: "start_timer",
-                  durationMs: roundDef.durationMs,
-                  round,
-                });
-              }
-              refresh();
-            }}
+            onClick={() =>
+              run(async () => {
+                enableSound();
+                if (event.phase !== "play") {
+                  await postEvent({ action: "set_phase", phase: "play" });
+                }
+                if (clock.status === "paused") {
+                  await postEvent({
+                    action: "resume_timer",
+                    remainingMs: event.timer_remaining_ms,
+                  });
+                } else {
+                  await postEvent({ action: "start_timer" });
+                }
+              })
+            }
           >
-            {event.timer_ends_at
+            {clock.status === "running" || clock.status === "time_up"
               ? `Restart ${timerLabel}`
-              : event.timer_remaining_ms
+              : clock.status === "paused"
                 ? "Resume"
                 : `Start ${timerLabel}`}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={!event.timer_ends_at}
-            onClick={async () => {
-              await postEvent({
-                action: "pause_timer",
-                endsAt: event.timer_ends_at,
-              });
-              refresh();
-            }}
+            disabled={clock.status !== "running"}
+            onClick={() =>
+              run(() =>
+                postEvent({ action: "pause_timer", endsAt: event.timer_ends_at }),
+              )
+            }
           >
             Pause
           </button>
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={async () => {
-              await postEvent({ action: "reset_timer" });
-              refresh();
-            }}
+            disabled={clock.status === "ready"}
+            onClick={() =>
+              run(() => postEvent({ action: "add_time", extraMs: 60_000 }))
+            }
+          >
+            +1 min
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => run(() => postEvent({ action: "reset_timer" }))}
           >
             Reset timer
           </button>
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={round >= TOTAL_ROUNDS}
-            onClick={async () => {
-              await postEvent({ action: "set_round", round: round + 1 });
-              await postEvent({ action: "reset_timer" });
-              refresh();
-            }}
+            disabled={!nextRound}
+            onClick={() =>
+              run(async () => {
+                if (!nextRound) return;
+                await postEvent({ action: "set_round", round: nextRound.id });
+              })
+            }
           >
             Next round
           </button>
@@ -191,6 +266,71 @@ export default function HostPlayPage() {
           </section>
         ) : null}
       </main>
+
+      {showTimeUp ? (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="time-up-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-magenta/90 p-6"
+        >
+          <div className="w-full max-w-xl rounded-3xl bg-white p-8 text-center text-magenta shadow-2xl">
+            <p
+              id="time-up-title"
+              className="time-up-flash font-display text-6xl text-danger"
+            >
+              Time&apos;s up!
+            </p>
+            <p className="mt-3 text-lg">{roundDef.label} is over.</p>
+            {autoAdvance ? (
+              <p className="mt-2 text-sm text-magenta/70">
+                {nextRound.label} starts automatically in about{" "}
+                {Math.round(AUTO_ADVANCE_GRACE_MS / 1000)} seconds.
+              </p>
+            ) : null}
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              {nextRound ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => startRound(nextRound.id)}
+                >
+                  Start {nextRound.label} · {formatDuration(nextRound.durationMs)}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() =>
+                    run(async () => {
+                      await postEvent({ action: "set_phase", phase: "ceremony" });
+                      router.push("/host/awards");
+                    })
+                  }
+                >
+                  Go to the awards
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  run(() => postEvent({ action: "add_time", extraMs: 60_000 }))
+                }
+              >
+                +1 min
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setDismissedFor(event.timer_ends_at)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

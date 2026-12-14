@@ -241,6 +241,22 @@ textarea {
   animation: pulse-glow 2s ease-in-out infinite;
 }
 
+@keyframes time-up-flash {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+.time-up-flash {
+  animation: time-up-flash 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-up-flash,
+  .timer-pulse {
+    animation: none;
+  }
+}
+
 .host-shell {
   min-height: 100vh;
   color: var(--magenta);
